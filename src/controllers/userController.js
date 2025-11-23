@@ -1,4 +1,5 @@
 const db = require('../db');
+const jwt = require('jsonwebtoken');
 
 const userController = {
     
@@ -125,10 +126,13 @@ const userController = {
 
     // --- LOGIN ---
     login: async (req, res) => {
-        const { email, senha } = req.body;
+        const { email, senha, login } = req.body; // Aceita email ou login (para bibliotecário)
 
         try {
-            const [rows] = await db.query('SELECT * FROM usuario WHERE usuario_email = ?', [email]);
+            let query = 'SELECT * FROM usuario WHERE usuario_email = ?';
+            let params = [email];
+            
+            const [rows] = await db.query(query, params);
 
             if (rows.length === 0) {
                 return res.status(404).json({ message: "Usuário não encontrado" });
@@ -136,16 +140,30 @@ const userController = {
 
             const user = rows[0];
 
-            if (user.usuario_senha !== senha) {
+            // Comparação de senha (O ideal era usar bcrypt)
+            if (user.usuario_senha !==senha) {
                 return res.status(401).json({ message: "Senha incorreta" });
             }
 
+            // --- JWT ---
+            const token = jwt.sign(
+                { 
+                    id: user.usuario_id, 
+                    email: user.usuario_email,
+                    role: 'usuario' // ou logica para definir admin
+                },
+                process.env.JWT_SECRET,
+                { expiresIn: '1h' } 
+            );
+
             res.json({
                 message: "Login realizado com sucesso",
+                token: token,
                 user: {
                     id: user.usuario_id,
                     nome: user.usuario_nome,
                     email: user.usuario_email,
+                    foto: user.usuario_foto ? `http://localhost:3006/uploads/${user.usuario_foto}` : null,
                     role: 'usuario'
                 }
             });

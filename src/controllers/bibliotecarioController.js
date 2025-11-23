@@ -1,4 +1,6 @@
 const db = require('../db');
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
 
 const bibliotecarioController = {
 
@@ -123,8 +125,19 @@ const bibliotecarioController = {
                 return res.status(401).json({ message: "Senha incorreta" });
             }
 
+            const token = jwt.sign(
+                { 
+                    id: lib.bibliotecario_id, 
+                    login: lib.bibliotecario_login,
+                    role: 'admin'
+                },
+                process.env.JWT_SECRET,
+                { expiresIn: '24h' }
+            );
+
             res.json({
                 message: "Login de bibliotecário realizado com sucesso",
+                token: token,
                 user: {
                     id: lib.bibliotecario_id,
                     nome: lib.bibliotecario_nome,

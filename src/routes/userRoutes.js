@@ -1,21 +1,16 @@
 const express = require('express');
 const router = express.Router();
-const userController = require('../Controllers/userController')
+const userController = require('../Controllers/userController');
+const checkToken = require('../middlewares/auth');
 
-// Rotas de Leitura (Read)
-router.get('/', userController.getAllUsers);       // GET /users
-router.get('/:id', userController.getUserById);    // GET /users/1
+// Rotas Públicas
+router.post('/register', userController.createUser);
+router.post('/login', userController.login);
+router.get('/', userController.getAllUsers);
 
-// Rotas de Criação (Create)
-router.post('/register', userController.createUser); // POST /users/register
-
-// Rotas de Atualização (Update)
-router.put('/:id', userController.updateUser);     // PUT /users/1
-
-// Rotas de Deleção (Delete)
-router.delete('/:id', userController.deleteUser);  // DELETE /users/1
-
-// Rota Especial (Login)
-router.post('/login', userController.login);       // POST /users/login
+// Rotas Privadas (Precisa de Token)
+router.get('/:id', checkToken, userController.getUserById);
+router.put('/:id', checkToken, userController.updateUser); 
+router.delete('/:id', checkToken, userController.deleteUser);
 
 module.exports = router;
