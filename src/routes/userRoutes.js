@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const userController = require('../Controllers/userController');
+const userController = require('../controllers/userController');
 const checkToken = require('../middlewares/auth');
 
 // Rotas Públicas
