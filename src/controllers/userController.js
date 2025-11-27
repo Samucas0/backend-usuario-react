@@ -6,8 +6,7 @@ const userController = {
     // --- LISTAR TODOS ---
     getAllUsers: async (req, res) => {
         try {
-            // Selecionamos apenas dados seguros (sem a senha)
-            const [rows] = await db.query('SELECT usuario_id, usuario_nome, usuario_email, usuario_dataDeNascimento FROM usuario');
+            const [rows] = await db.query('SELECT usuario_id, usuario_nome, usuario_email, usuario_dataDeNascimento, usuario_telefone, usuario_endereco FROM usuario');
             res.json(rows);
         } catch (error) {
             res.status(500).json({ error: error.message });
@@ -18,7 +17,7 @@ const userController = {
     getUserById: async (req, res) => {
         const { id } = req.params;
         try {
-            const [rows] = await db.query('SELECT usuario_id, usuario_nome, usuario_email, usuario_dataDeNascimento FROM usuario WHERE usuario_id = ?', [id]);
+            const [rows] = await db.query('SELECT usuario_id, usuario_nome, usuario_email, usuario_dataDeNascimento, usuario_telefone, usuario_endereco FROM usuario WHERE usuario_id = ?', [id]);
             
             if (rows.length === 0) {
                 return res.status(404).json({ message: "Usuário não encontrado" });
@@ -32,7 +31,7 @@ const userController = {
 
     // --- CRIAR USUÁRIO ---
     createUser: async (req, res) => {
-        const { nome, email, senha, dataNascimento } = req.body;
+        const { nome, email, senha, dataNascimento, telefone, endereco } = req.body;
 
         if (!nome || !email || !senha) {
             return res.status(400).json({ message: "Preencha todos os campos obrigatórios" });
@@ -45,11 +44,11 @@ const userController = {
             }
 
             const query = `
-                INSERT INTO usuario (usuario_nome, usuario_email, usuario_senha, usuario_dataDeNascimento) 
-                VALUES (?, ?, ?, ?)
+                INSERT INTO usuario (usuario_nome, usuario_email, usuario_senha, usuario_dataDeNascimento, usuario_telefone, usuario_endereco) 
+                VALUES (?, ?, ?, ?, ?, ?)
             `;
             
-            const [result] = await db.query(query, [nome, email, senha, dataNascimento]);
+            const [result] = await db.query(query, [nome, email, senha, dataNascimento, telefone, endereco]);
 
             res.status(201).json({ 
                 message: "Usuário criado com sucesso",
@@ -63,11 +62,9 @@ const userController = {
     // --- ATUALIZAR USUÁRIO ---
     updateUser: async (req, res) => {
         const { id } = req.params;
-        // Recebe apenas o que o front mandar (pode ser só email, por exemplo)
-        const { nome, email, senha, dataNascimento } = req.body;
+        const { nome, email, senha, dataNascimento, telefone, endereco } = req.body;
 
         try {
-            // Busca o usuário atual para não perder dados que não foram enviados
             const [current] = await db.query('SELECT * FROM usuario WHERE usuario_id = ?', [id]);
             
             if (current.length === 0) {
@@ -76,28 +73,30 @@ const userController = {
 
             const user = current[0];
 
-            // Mescla os dados novos com os antigos (se não mandou novo, mantém o antigo)
+            // Mescla os dados novos com os antigos
             const novoNome = nome || user.usuario_nome;
             const novoEmail = email || user.usuario_email;
             const novaSenha = senha || user.usuario_senha;
             const novaData = dataNascimento || user.usuario_dataDeNascimento;
+            const novoTelefone = telefone || user.usuario_telefone;
+            const novoEndereco = endereco || user.usuario_endereco;
 
-            // Atualiza no banco
             const query = `
                 UPDATE usuario 
-                SET usuario_nome = ?, usuario_email = ?, usuario_senha = ?, usuario_dataDeNascimento = ?
+                SET usuario_nome = ?, usuario_email = ?, usuario_senha = ?, usuario_dataDeNascimento = ?, usuario_telefone = ?, usuario_endereco = ?
                 WHERE usuario_id = ?
             `;
 
-            await db.query(query, [novoNome, novoEmail, novaSenha, novaData, id]);
+            await db.query(query, [novoNome, novoEmail, novaSenha, novaData, novoTelefone, novoEndereco, id]);
 
             res.json({ 
                 message: "Usuário atualizado com sucesso",
                 user: {
                     id: id,
                     nome: novoNome,
-                    email: novoEmail
-                    // Retornamos os dados novos para o front atualizar o contexto
+                    email: novoEmail,
+                    telefone: novoTelefone,
+                    endereco: novoEndereco
                 }
             });
         } catch (error) {
@@ -119,20 +118,16 @@ const userController = {
 
             res.json({ message: "Usuário deletado com sucesso" });
         } catch (error) {
-            // Erro comum: Foreign Key constraint (se o usuário tiver empréstimos vinculados, o banco pode impedir)
             res.status(500).json({ error: error.message });
         }
     },
 
     // --- LOGIN ---
     login: async (req, res) => {
-        const { email, senha, login } = req.body; // Aceita email ou login (para bibliotecário)
+        const { email, senha } = req.body;
 
         try {
-            let query = 'SELECT * FROM usuario WHERE usuario_email = ?';
-            let params = [email];
-            
-            const [rows] = await db.query(query, params);
+            const [rows] = await db.query('SELECT * FROM usuario WHERE usuario_email = ?', [email]);
 
             if (rows.length === 0) {
                 return res.status(404).json({ message: "Usuário não encontrado" });
@@ -140,17 +135,15 @@ const userController = {
 
             const user = rows[0];
 
-            // Comparação de senha (O ideal era usar bcrypt)
-            if (user.usuario_senha !==senha) {
+            if (user.usuario_senha !== senha) {
                 return res.status(401).json({ message: "Senha incorreta" });
             }
 
-            // --- JWT ---
             const token = jwt.sign(
                 { 
                     id: user.usuario_id, 
                     email: user.usuario_email,
-                    role: 'usuario' // ou logica para definir admin
+                    role: 'usuario'
                 },
                 process.env.JWT_SECRET,
                 { expiresIn: '1h' } 
@@ -163,6 +156,8 @@ const userController = {
                     id: user.usuario_id,
                     nome: user.usuario_nome,
                     email: user.usuario_email,
+                    telefone: user.usuario_telefone,
+                    endereco: user.usuario_endereco,
                     foto: user.usuario_foto ? `http://localhost:3006/uploads/${user.usuario_foto}` : null,
                     role: 'usuario'
                 }
